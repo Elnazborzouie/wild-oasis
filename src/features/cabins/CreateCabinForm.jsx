@@ -1,10 +1,17 @@
 import styled from "styled-components";
+import { useState } from "react";
+import PropTypes from "prop-types";
 
 import Input from "../../ui/Input";
 import Form from "../../ui/Form";
 import Button from "../../ui/Button";
 import FileInput from "../../ui/FileInput";
 import Textarea from "../../ui/Textarea";
+import { useForm } from "react-hook-form";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { addCabin, updateCabin } from "../../services/apiCabins";
+import toast from "react-hot-toast";
+import { uploadCabinImage } from "../../services/apiStorage";
 
 const FormRow = styled.div`
   display: grid;
@@ -42,48 +49,172 @@ const Error = styled.span`
   color: var(--color-red-700);
 `;
 
-function CreateCabinForm() {
+function CreateCabinForm({ cabinToEdit = {}, onClose }) {
+  const { $id: editId, ...editValues } = cabinToEdit;
+  const isEditSession = Boolean(editId);
+  const [image, setImage] = useState(null);
+  const queryClient = useQueryClient();
+  const { register, handleSubmit, reset, getValues, formState } = useForm({
+    defaultValues: isEditSession ? editValues : {},
+  });
+  const imageField = register("image", {
+    required: isEditSession ? false : "this field is required",
+  });
+  const { errors } = formState;
+  const { mutate: editCabin, isEditing } = useMutation({
+    mutationFn: updateCabin,
+    onSuccess: () => {
+      toast.success("cabin successfully edited");
+      queryClient.invalidateQueries({ queryKey: ["cabins"] });
+      reset();
+    },
+    onError: (err) => {
+      toast.error(err.message);
+    },
+  });
+
+  const { mutate: createCabin, isCreating } = useMutation({
+    mutationFn: addCabin,
+    onSuccess: () => {
+      toast.success("New cabin successfully created");
+      queryClient.invalidateQueries({ queryKey: ["cabins"] });
+      reset();
+    },
+    onError: (err) => {
+      toast.error(err.message);
+    },
+  });
+  async function onSubmit(data) {
+    if (isEditSession)
+      editCabin({
+        newCabin: data,
+        id: editId,
+        oldImageId: cabinToEdit.image,
+      });
+    else {
+      const imageId = await uploadCabinImage(image);
+      createCabin({ ...data, image: imageId });
+    }
+  }
+  function onError(errors) {
+    console.log(errors);
+  }
   return (
-    <Form>
+    <Form
+      onSubmit={handleSubmit(onSubmit, onError)}
+      type={onClose ? "modal" : "regular"}
+    >
       <FormRow>
         <Label htmlFor="name">Cabin name</Label>
-        <Input type="text" id="name" />
+        <Input
+          type="text"
+          id="name"
+          {...register("name", {
+            required: "this field is required",
+          })}
+        />
+        {errors?.name?.message && <Error>{errors.name.message}</Error>}
       </FormRow>
 
       <FormRow>
         <Label htmlFor="maxCapacity">Maximum capacity</Label>
-        <Input type="number" id="maxCapacity" />
+        <Input
+          type="number"
+          id="maxCapacity"
+          {...register("maxCapacity", {
+            valueAsNumber: true,
+            required: "this field is required",
+            min: {
+              value: 1,
+              message: "capacity should be at least 1",
+            },
+          })}
+        />
+        {errors?.maxCapacity?.message && (
+          <Error>{errors.maxCapacity.message}</Error>
+        )}
       </FormRow>
 
       <FormRow>
         <Label htmlFor="regularPrice">Regular price</Label>
-        <Input type="number" id="regularPrice" />
+        <Input
+          type="number"
+          id="regularPrice"
+          {...register("regularPrice", {
+            valueAsNumber: true,
+            required: "this field is required",
+            min: {
+              value: 1,
+              message: "capacity should be at least 1",
+            },
+          })}
+        />
+        {errors?.regularPrice?.message && (
+          <Error>{errors.regularPrice.message}</Error>
+        )}
       </FormRow>
 
       <FormRow>
         <Label htmlFor="discount">Discount</Label>
-        <Input type="number" id="discount" defaultValue={0} />
+        <Input
+          type="number"
+          id="discount"
+          defaultValue={0}
+          {...register("discount", {
+            valueAsNumber: true,
+            required: "this field is required",
+            validate: (value) =>
+              value <= getValues().regularPrice ||
+              "Discount should be less than regular price",
+          })}
+        />
+        {errors?.discount?.message && <Error>{errors.discount.message}</Error>}
       </FormRow>
 
       <FormRow>
         <Label htmlFor="description">Description for website</Label>
-        <Textarea type="number" id="description" defaultValue="" />
+        <Textarea
+          type="number"
+          id="description"
+          defaultValue=""
+          {...register("description", {
+            required: "this field is required",
+          })}
+        />
+        {errors?.description?.message && (
+          <Error>{errors.description.message}</Error>
+        )}
       </FormRow>
 
       <FormRow>
         <Label htmlFor="image">Cabin photo</Label>
-        <FileInput id="image" accept="image/*" />
+        <FileInput
+          type="file"
+          id="image"
+          accept="image/*"
+          {...imageField}
+          onChange={(e) => {
+            imageField.onChange(e);
+            setImage(e.target.files?.[0]);
+          }}
+        />
       </FormRow>
 
       <FormRow>
         {/* type is an HTML attribute! */}
-        <Button variation="secondary" type="reset">
+        <Button variation="secondary" type="reset" onClick={onClose}>
           Cancel
         </Button>
-        <Button>Edit cabin</Button>
+        <Button disabled={isCreating || isEditing}>
+          {isEditSession ? "Edit cabin" : "create new cabin"}
+        </Button>
       </FormRow>
     </Form>
   );
 }
 
 export default CreateCabinForm;
+CreateCabinForm.propTypes = {
+  cabinToEdit: PropTypes.object,
+  onClose: PropTypes.func,
+};

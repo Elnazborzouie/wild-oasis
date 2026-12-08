@@ -1,27 +1,25 @@
-import supabase from "./supabase";
-
+import { tablesDB } from "./appwrite";
+const TABLE_ID = "6b071df00026fa56d530";
+const DATABASE_ID = "6b071ac10013292f4ad1";
 export async function getSettings() {
-  const { data, error } = await supabase.from("settings").select("*").single();
-
-  if (error) {
-    console.error(error);
-    throw new Error("Settings could not be loaded");
+  try {
+    const response = await tablesDB.listRows({
+      databaseId: DATABASE_ID,
+      tableId: TABLE_ID,
+    });
+    return response.rows[0];
+  } catch (error) {
+    console.error("Error loading cabins:", error);
+    throw new Error("Cabins could not be louded");
   }
-  return data;
 }
+export async function updateSettings(newSetting) {
+  const updateSetting = await tablesDB.updateRow({
+    databaseId: DATABASE_ID,
+    tableId: TABLE_ID,
+    rowId: "6b1040fe001dfcd0e00e",
 
-// We expect a newSetting object that looks like {setting: newValue}
-export async function updateSetting(newSetting) {
-  const { data, error } = await supabase
-    .from("settings")
-    .update(newSetting)
-    // There is only ONE row of settings, and it has the ID=1, and so this is the updated one
-    .eq("id", 1)
-    .single();
-
-  if (error) {
-    console.error(error);
-    throw new Error("Settings could not be updated");
-  }
-  return data;
+    data: newSetting,
+  });
+  return updateSetting;
 }
